@@ -1,22 +1,23 @@
 import { Hono } from "hono";
+import type { Context, Next } from 'hono';
 import type { ExtendedEnv } from './core-utils';
 import { UserEntity, ThreadEntity, PostEntity, VectorIndexEntity, AnalyticsEntity, ModerationEntity } from "./entities";
 import { ok, bad, notFound, isStr } from './core-utils';
 import { MOCK_BOARDS } from "@shared/mock-data";
 import type { Thread, Post, User } from "@shared/types";
-import { getDb, insertThread, updateReplyCount } from './drizzle/db';
+import { getDb, insertThread, updateReplyCount, listThreads, getThreadById } from './drizzle/db';
 import * as schema from './drizzle/schema';
 import { seedDb } from './drizzle/migrate';
-import { ilike, desc, eq, sql } from 'drizzle-orm';
-import { limiter } from 'hono/rate-limiter';
+import { ilike, desc, eq, asc } from 'drizzle-orm';
+import { rateLimiter } from 'hono/rate-limiter';
 export function userRoutes(app: Hono<{Bindings: ExtendedEnv;}>) {
-  app.use('/api/*', limiter({
+  app.use('/api/*', rateLimiter({
     windowMs: 60 * 1000, // 1 minute
     limit: 100, // limit each IP to 100 requests per windowMs
     standardHeaders: 'draft-6',
-    keyGenerator: (c) => c.req.header('cf-connecting-ip') || '127.0.0.1',
+    keyGenerator: (c: Context) => c.req.header('cf-connecting-ip') || '127.0.0.1',
   }));
-  app.use('/api/*', async (c, next) => {
+  app.use('/api/*', async (c: Context, next: Next) => {
     await Promise.all([
       UserEntity.ensureSeed(c.env),
       ThreadEntity.ensureSeed(c.env),
@@ -42,13 +43,8 @@ export function userRoutes(app: Hono<{Bindings: ExtendedEnv;}>) {
   app.get('/api/threads', async (c) => {
     const db = getDb(c.env);
     if (db) {
-      const threads = await db.query.threads.findMany({
-        with: { author: true },
-        orderBy: [desc(schema.threads.updatedTs)],
-        limit: 20
-      });
-      const safeThreads = threads.map(t => ({...t, tags: t.tags || []}));
-      return ok(c, { items: safeThreads, next: null });
+      const page = await listThreads(c.env);
+      return ok(c, page);
     }
     const page = await ThreadEntity.list(c.env, null, 20);
     return ok(c, page);
@@ -57,12 +53,9 @@ export function userRoutes(app: Hono<{Bindings: ExtendedEnv;}>) {
     const id = c.req.param('id');
     const db = getDb(c.env);
     if (db) {
-      const thread = await db.query.threads.findFirst({
-        where: eq(schema.threads.id, id),
-        with: { author: true }
-      });
-      if (thread) return ok(c, {...thread, tags: thread.tags || []});
-      return notFound(c, 'thread not found');
+      const thread = await getThreadById(c.env, id);
+      if (!thread) return notFound(c, 'thread not found');
+      return ok(c, thread);
     }
     const thread = new ThreadEntity(c.env, id);
     if (!(await thread.exists())) return notFound(c, 'thread not found');
@@ -105,9 +98,10 @@ export function userRoutes(app: Hono<{Bindings: ExtendedEnv;}>) {
       const posts = await db.query.posts.findMany({
         where: eq(schema.posts.threadId, threadId),
         with: { author: true },
-        orderBy: [schema.posts.createdTs]
+        orderBy: [asc(schema.posts.createdTs)]
       });
-      return ok(c, { items: posts, next: null });
+      const safePosts = posts.map(p => ({ ...p, author: { ...p.author, avatarUrl: p.author.avatarUrl || undefined, reputation: p.author.reputation ?? undefined, badges: p.author.badges ?? undefined } as User }));
+      return ok(c, { items: safePosts, next: null });
     }
     const page = await PostEntity.listByThread(c.env, threadId, null, 50);
     return ok(c, page);
@@ -146,7 +140,7 @@ export function userRoutes(app: Hono<{Bindings: ExtendedEnv;}>) {
   });
   app.post('/api/ai/summarize', async (c) => {
     await new Promise((res) => setTimeout(res, 800));
-    return ok(c, { 
+    return ok(c, {
       summary: "This is a mock AI summary. The discussion covers advanced techniques for bypassing modern security mitigations, focusing on info leaks and side-channels. Key topics include kernel exploitation and C2 infrastructure.",
       tags: ['kernel', 'exploitation', 'c2'],
       sentiment: 'neutral'
@@ -166,7 +160,7 @@ export function userRoutes(app: Hono<{Bindings: ExtendedEnv;}>) {
         with: { author: true },
         limit: 10
       });
-      lexicalResults = results.map(r => ({...r, tags: r.tags || []}));
+      lexicalResults = results.map(r => ({ ...r, tags: r.tags || [], pinned: r.pinned ?? false, locked: r.locked ?? false, viewCount: r.viewCount ?? 0, replyCount: r.replyCount ?? 0, author: { ...r.author, avatarUrl: r.author.avatarUrl || undefined, reputation: r.author.reputation ?? undefined, badges: r.author.badges ?? undefined } as User }));
     } else {
       const allThreads = (await ThreadEntity.list(c.env, null, 100)).items;
       lexicalResults = allThreads.filter((t) => t.title.toLowerCase().includes(query.toLowerCase()));
