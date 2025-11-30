@@ -83,7 +83,8 @@ function runSetupCommands() {
     "bun add react-markdown@^9.0.1",
     "bun add remark-gfm@^4.0.0",
     "bun add rehype-raw@^7.0.0",
-    "bun add shiki@^1.24.0"
+    "bun add shiki@^1.24.0",
+    "bun add @tailwindcss/typography"
 ];
     
     if (commands.length === 0) {
