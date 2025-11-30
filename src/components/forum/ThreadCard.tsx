@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { MessageSquare, Eye, Pin, Lock, ArrowRight } from 'lucide-react';
+import { MessageSquare, Eye, Thumbtack, Lock, ArrowRight } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -26,7 +26,7 @@ export function ThreadCard({ thread }: ThreadCardProps) {
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger>
-                    <Pin className="h-4 w-4 text-orange-500" />
+                    <Thumbtack className="h-4 w-4 text-orange-500" />
                   </TooltipTrigger>
                   <TooltipContent>Pinned</TooltipContent>
                 </Tooltip>
@@ -48,7 +48,7 @@ export function ThreadCard({ thread }: ThreadCardProps) {
       <CardContent className="flex-grow">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Avatar className="h-6 w-6">
-            <AvatarImage src={thread.author?.avatarUrl} alt={thread.author.name} />
+            <AvatarImage src={thread.author.avatarUrl} alt={thread.author.name} />
             <AvatarFallback>{thread.author.name.charAt(0)}</AvatarFallback>
           </Avatar>
           <span>{thread.author.name}</span>

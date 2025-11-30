@@ -14,7 +14,7 @@ export default {
   				'sans-serif'
   			],
   			display: [
-  				'Cal Sans',
+  				'Sora',
   				'Inter',
   				'system-ui',
   				'sans-serif'
@@ -238,5 +238,5 @@ export default {
   		}
   	}
   },
-  plugins: [require("tailwindcss-animate")]
+  plugins: [require("tailwindcss-animate"), require('@tailwindcss/typography')]
 }

@@ -3,22 +3,48 @@ export interface ApiResponse<T = unknown> {
   data?: T;
   error?: string;
 }
-
-// Minimal real-world chat example types (shared by frontend and worker)
+// User types
 export interface User {
   id: string;
   name: string;
+  avatarUrl?: string;
+  title?: string;
 }
-
-export interface Chat {
+// Board types
+export interface Board {
   id: string;
+  name:string;
+  description: string;
+  threadCount: number;
+  postCount: number;
+  latestPost?: {
+    threadId: string;
+    threadTitle: string;
+    author: User;
+    timestamp: number;
+  }
+}
+// Thread types
+export interface Thread {
+  id: string;
+  boardId: string;
   title: string;
+  author: User;
+  tags: string[];
+  createdTs: number;
+  updatedTs: number;
+  pinned: boolean;
+  locked: boolean;
+  viewCount: number;
+  replyCount: number;
+  body?: string; // Included for full thread view
 }
-
-export interface ChatMessage {
+// Post (reply) types
+export interface Post {
   id: string;
-  chatId: string;
-  userId: string;
-  text: string;
-  ts: number; // epoch millis
+  threadId: string;
+  author: User;
+  body: string;
+  createdTs: number;
+  isBestAnswer?: boolean;
 }

@@ -1,6 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Flame, Search, PlusCircle, Menu, User as UserIcon, Settings, Shield, LogOut } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Flame, Search, PlusCircle, Menu } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -15,13 +14,6 @@ import {
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { ThemeToggle } from '@/components/ThemeToggle';
 export function Header() {
-  const [searchValue, setSearchValue] = useState('');
-  const navigate = useNavigate();
-  const handleSearch = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && searchValue.trim()) {
-      navigate(`/search?q=${encodeURIComponent(searchValue.trim())}`);
-    }
-  };
   return (
     <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -36,20 +28,15 @@ export function Header() {
             <div className="w-full max-w-md">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search threads..."
-                  className="pl-9"
-                  value={searchValue}
-                  onChange={(e) => setSearchValue(e.target.value)}
-                  onKeyDown={handleSearch}
-                />
+                <Input placeholder="Search threads..." className="pl-9" />
               </div>
             </div>
           </div>
           <div className="flex items-center gap-4">
             <div className="hidden md:flex items-center gap-2">
-              <Button asChild>
-                <Link to="/compose"><PlusCircle className="mr-2 h-4 w-4" /> Create Thread</Link>
+              <Button>
+                <PlusCircle className="mr-2 h-4 w-4" />
+                Create Thread
               </Button>
               <UserMenu />
             </div>
@@ -84,11 +71,10 @@ function UserMenu() {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild><Link to="/profile/u1"><UserIcon className="mr-2 h-4 w-4" />Profile</Link></DropdownMenuItem>
-        <DropdownMenuItem asChild><Link to="/settings"><Settings className="mr-2 h-4 w-4" />Settings</Link></DropdownMenuItem>
-        <DropdownMenuItem asChild><Link to="/admin"><Shield className="mr-2 h-4 w-4" />Admin</Link></DropdownMenuItem>
+        <DropdownMenuItem>Profile</DropdownMenuItem>
+        <DropdownMenuItem>Settings</DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem><LogOut className="mr-2 h-4 w-4" />Log out</DropdownMenuItem>
+        <DropdownMenuItem>Log out</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -108,15 +94,15 @@ function MobileMenu() {
                         <UserMenu />
                     </div>
                     <nav className="flex-1 p-4 space-y-2">
-                        <Button variant="ghost" className="w-full justify-start" asChild><Link to="/">Home</Link></Button>
-                        <Button variant="ghost" className="w-full justify-start" asChild><Link to="/boards">Boards</Link></Button>
-                        <Button variant="ghost" className="w-full justify-start" asChild><Link to="/profile/u1">Profile</Link></Button>
-                        <Button variant="ghost" className="w-full justify-start" asChild><Link to="/settings">Settings</Link></Button>
-                        <Button variant="ghost" className="w-full justify-start" asChild><Link to="/admin">Admin</Link></Button>
+                        <Button variant="ghost" className="w-full justify-start">Home</Button>
+                        <Button variant="ghost" className="w-full justify-start">Boards</Button>
+                        <Button variant="ghost" className="w-full justify-start">Profile</Button>
+                        <Button variant="ghost" className="w-full justify-start">Settings</Button>
                     </nav>
                     <div className="p-4 mt-auto">
-                        <Button className="w-full" asChild>
-                            <Link to="/compose"><PlusCircle className="mr-2 h-4 w-4" /> Create Thread</Link>
+                        <Button className="w-full">
+                            <PlusCircle className="mr-2 h-4 w-4" />
+                            Create Thread
                         </Button>
                     </div>
                 </div>
