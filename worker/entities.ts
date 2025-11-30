@@ -1,14 +1,12 @@
-import { IndexedEntity } from "./core-utils";
-import type { User, Thread, Post } from "@shared/types";
+import { IndexedEntity, Index, Env } from "./core-utils";
+import type { User, Thread, Post, VectorDoc } from "@shared/types";
 import { MOCK_USERS, MOCK_THREADS, MOCK_POSTS } from "@shared/mock-data";
-
-interface Env {
-  id?: string | number;
-
-  [key: string]: unknown;
-}interface Env {id?: string | number;[key: string]: unknown;}interface Env {id?: string | number;[key: string]: unknown;}export class UserEntity extends IndexedEntity<User> {static readonly entityName = "user";static readonly indexName = "users";static readonly initialState: User = { id: "", name: "" };static seedData = MOCK_USERS;
+export class UserEntity extends IndexedEntity<User> {
+  static readonly entityName = "user";
+  static readonly indexName = "users";
+  static readonly initialState: User = { id: "", name: "" };
+  static seedData = MOCK_USERS;
 }
-
 export class ThreadEntity extends IndexedEntity<Thread> {
   static readonly entityName = "thread";
   static readonly indexName = "threads";
@@ -27,10 +25,8 @@ export class ThreadEntity extends IndexedEntity<Thread> {
   };
   static seedData = MOCK_THREADS;
 }
-
 export class PostEntity extends IndexedEntity<Post> {
   static readonly entityName = "post";
-
   static getIndexName(threadId: string): string {
     return `posts:${threadId}`;
   }
@@ -42,8 +38,7 @@ export class PostEntity extends IndexedEntity<Post> {
     createdTs: 0
   };
   static seedData = MOCK_POSTS;
-
-  static async create(env: Env, state: Post): Promise<Post> {
+  static async createForThread(env: Env, state: Post): Promise<Post> {
     const id = state.id;
     const inst = new this(env, id);
     await inst.save(state);
@@ -52,11 +47,11 @@ export class PostEntity extends IndexedEntity<Post> {
     return state;
   }
   static async listByThread(
-  env: Env,
-  threadId: string,
-  cursor?: string | null,
-  limit?: number)
-  : Promise<{items: Post[];next: string | null;}> {
+    env: Env,
+    threadId: string,
+    cursor?: string | null,
+    limit?: number
+  ): Promise<{ items: Post[]; next: string | null; }> {
     const idx = new Index<string>(env, this.getIndexName(threadId));
     const { items: ids, next } = await idx.page(cursor, limit);
     const rows = (await Promise.all(ids.map((id) => new this(env, id).getState()))) as Post[];
@@ -77,11 +72,36 @@ export class PostEntity extends IndexedEntity<Post> {
     }
   }
 }
-
-
-export type VectorDoc = {id: string;text: string;embedding: number[];};
+function cosineSimilarity(vecA: number[], vecB: number[]): number {
+  if (vecA.length !== vecB.length) return 0;
+  let dotProduct = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < vecA.length; i++) {
+    dotProduct += vecA[i] * vecB[i];
+    normA += vecA[i] * vecA[i];
+    normB += vecB[i] * vecB[i];
+  }
+  if (normA === 0 || normB === 0) return 0;
+  return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
+}
 export class VectorIndexEntity extends IndexedEntity<VectorDoc> {
   static readonly entityName = "vector";
   static readonly indexName = "vectors";
   static readonly initialState: VectorDoc = { id: "", text: "", embedding: [] };
+  static seedData = MOCK_THREADS.map(t => ({
+    id: t.id,
+    text: t.title,
+    // Mock 3D embeddings for simplicity
+    embedding: [Math.random(), Math.random(), Math.random()]
+  }));
+  async nearestNeighbors(queryEmbedding: number[], k: number): Promise<VectorDoc[]> {
+    const allDocs = await VectorIndexEntity.list(this.env, null, 1000); // Fetch all docs
+    const scoredDocs = allDocs.items.map(doc => ({
+      ...doc,
+      similarity: cosineSimilarity(queryEmbedding, doc.embedding)
+    }));
+    scoredDocs.sort((a, b) => b.similarity - a.similarity);
+    return scoredDocs.slice(0, k);
+  }
 }

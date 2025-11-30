@@ -1,12 +1,9 @@
 import { sqliteTable, text, integer, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import { relations } from 'drizzle-orm';
 export const users = sqliteTable('users', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   avatarUrl: text('avatar_url'),
   title: text('title'),
-  reputation: integer('reputation').default(0),
-  badges: text('badges', { mode: 'json' }).$type<string[]>().default('[]'),
 }, (users) => ({
   nameIdx: uniqueIndex('name_idx').on(users.name),
 }));
@@ -18,10 +15,10 @@ export const threads = sqliteTable('threads', {
   tags: text('tags', { mode: 'json' }).$type<string[]>(),
   createdTs: integer('created_ts').notNull(),
   updatedTs: integer('updated_ts').notNull(),
-  pinned: integer('pinned', { mode: 'boolean' }).default(false).notNull(),
-  locked: integer('locked', { mode: 'boolean' }).default(false).notNull(),
-  viewCount: integer('view_count').default(0).notNull(),
-  replyCount: integer('reply_count').default(0).notNull(),
+  pinned: integer('pinned', { mode: 'boolean' }).default(false),
+  locked: integer('locked', { mode: 'boolean' }).default(false),
+  viewCount: integer('view_count').default(0),
+  replyCount: integer('reply_count').default(0),
   body: text('body'),
 });
 export const posts = sqliteTable('posts', {
@@ -30,22 +27,5 @@ export const posts = sqliteTable('posts', {
   authorId: text('author_id').notNull().references(() => users.id),
   body: text('body').notNull(),
   createdTs: integer('created_ts').notNull(),
-  isBestAnswer: integer('is_best_answer', { mode: 'boolean' }).default(false).notNull(),
+  isBestAnswer: integer('is_best_answer', { mode: 'boolean' }).default(false),
 });
-export const usersRelations = relations(users, () => ({}));
-export const threadsRelations = relations(threads, ({ one }) => ({
-  author: one(users, {
-    fields: [threads.authorId],
-    references: [users.id],
-  }),
-}));
-export const postsRelations = relations(posts, ({ one }) => ({
-  author: one(users, {
-    fields: [posts.authorId],
-    references: [users.id],
-  }),
-  thread: one(threads, {
-    fields: [posts.threadId],
-    references: [threads.id],
-  }),
-}));

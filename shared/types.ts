@@ -39,6 +39,9 @@ export interface Thread {
   replyCount: number;
   body?: string; // Included for full thread view
 }
+export interface ThreadWithAuthor extends Thread {
+  author: User;
+}
 // Post (reply) types
 export interface Post {
   id: string;
@@ -47,4 +50,11 @@ export interface Post {
   body: string;
   createdTs: number;
   isBestAnswer?: boolean;
+}
+// Vector types
+export interface VectorDoc {
+  id: string;
+  text: string;
+  embedding: number[];
+  similarity?: number;
 }
