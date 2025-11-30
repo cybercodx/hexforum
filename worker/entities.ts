@@ -1,11 +1,14 @@
 import { IndexedEntity, Index, Env } from "./core-utils";
-import type { User, Thread, Post, VectorDoc } from "@shared/types";
-import { MOCK_USERS, MOCK_THREADS, MOCK_POSTS } from "@shared/mock-data";
+import type { User, Thread, Post, VectorDoc, ModerationFlag, AnalyticsEvent } from "@shared/types";
+import { MOCK_USERS, MOCK_THREADS, MOCK_POSTS, MOCK_FLAGS, MOCK_ANALYTICS } from "@shared/mock-data";
 export class UserEntity extends IndexedEntity<User> {
   static readonly entityName = "user";
   static readonly indexName = "users";
   static readonly initialState: User = { id: "", name: "" };
   static seedData = MOCK_USERS;
+  async updateReputation(delta: number): Promise<void> {
+    await this.mutate(s => ({...s, reputation: (s.reputation || 0) + delta }));
+  }
 }
 export class ThreadEntity extends IndexedEntity<Thread> {
   static readonly entityName = "thread";
@@ -38,6 +41,11 @@ export class PostEntity extends IndexedEntity<Post> {
     createdTs: 0
   };
   static seedData = MOCK_POSTS;
+  async flag(reason: string): Promise<ModerationFlag> {
+    const flag: ModerationFlag = { id: crypto.randomUUID(), postId: this.id, reason, status: 'pending' as const };
+    await ModerationEntity.create(this.env, flag);
+    return flag;
+  }
   static async createForThread(env: Env, state: Post): Promise<Post> {
     const id = state.id;
     const inst = new this(env, id);
@@ -72,6 +80,18 @@ export class PostEntity extends IndexedEntity<Post> {
     }
   }
 }
+export class ModerationEntity extends IndexedEntity<ModerationFlag> {
+    static readonly entityName = "moderation";
+    static readonly indexName = "moderation_flags";
+    static readonly initialState: ModerationFlag = { id: "", postId: "", reason: "", status: "pending" };
+    static seedData = MOCK_FLAGS;
+}
+export class AnalyticsEntity extends IndexedEntity<AnalyticsEvent> {
+    static readonly entityName = "analytics";
+    static readonly indexName = "analytics_events";
+    static readonly initialState: AnalyticsEvent = { id: "", type: "view", timestamp: 0 };
+    static seedData = MOCK_ANALYTICS;
+}
 function cosineSimilarity(vecA: number[], vecB: number[]): number {
   if (vecA.length !== vecB.length) return 0;
   let dotProduct = 0;
@@ -92,7 +112,6 @@ export class VectorIndexEntity extends IndexedEntity<VectorDoc> {
   static seedData = MOCK_THREADS.map(t => ({
     id: t.id,
     text: t.title,
-    // Mock 3D embeddings for simplicity
     embedding: [Math.random(), Math.random(), Math.random()]
   }));
   async nearestNeighbors(queryEmbedding: number[], k: number): Promise<VectorDoc[]> {
@@ -103,5 +122,20 @@ export class VectorIndexEntity extends IndexedEntity<VectorDoc> {
     }));
     scoredDocs.sort((a, b) => b.similarity - a.similarity);
     return scoredDocs.slice(0, k);
+  }
+  async classify(text: string): Promise<string[]> {
+    const keywords: Record<string, string[]> = {
+      linux: ['kernel', 'aslr', 'linux'],
+      c2: ['c2', 'cloudflare', 'red-team'],
+      exploitation: ['exploit', 'vulnerability', 'bypass'],
+    };
+    const foundTags = new Set<string>();
+    const lowerText = text.toLowerCase();
+    for (const tag in keywords) {
+      if (keywords[tag].some(k => lowerText.includes(k))) {
+        foundTags.add(tag);
+      }
+    }
+    return Array.from(foundTags);
   }
 }

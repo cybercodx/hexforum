@@ -1,25 +1,32 @@
 import { Hono } from "hono";
-import type { Env } from './core-utils';
-import { UserEntity, ThreadEntity, PostEntity, VectorIndexEntity } from "./entities";
+import type { ExtendedEnv } from './core-utils';
+import { UserEntity, ThreadEntity, PostEntity, VectorIndexEntity, AnalyticsEntity, ModerationEntity } from "./entities";
 import { ok, bad, notFound, isStr } from './core-utils';
 import { MOCK_BOARDS } from "@shared/mock-data";
 import type { Thread, Post, User } from "@shared/types";
-import { getDb } from './drizzle/db';
+import { getDb, insertThread, updateReplyCount } from './drizzle/db';
 import * as schema from './drizzle/schema';
 import { seedDb } from './drizzle/migrate';
-import { ilike, desc, eq } from 'drizzle-orm';interface sql {id?: string | number;[key: string]: unknown;}
-export function userRoutes(app: Hono<{Bindings: Env;}>) {
-
+import { ilike, desc, eq, sql } from 'drizzle-orm';
+import { limiter } from 'hono/rate-limiter';
+export function userRoutes(app: Hono<{Bindings: ExtendedEnv;}>) {
+  app.use('/api/*', limiter({
+    windowMs: 60 * 1000, // 1 minute
+    limit: 100, // limit each IP to 100 requests per windowMs
+    standardHeaders: 'draft-6',
+    keyGenerator: (c) => c.req.header('cf-connecting-ip') || '127.0.0.1',
+  }));
   app.use('/api/*', async (c, next) => {
     await Promise.all([
-    UserEntity.ensureSeed(c.env),
-    ThreadEntity.ensureSeed(c.env),
-    PostEntity.ensureSeed(c.env),
-    VectorIndexEntity.ensureSeed(c.env)]
-    );
+      UserEntity.ensureSeed(c.env),
+      ThreadEntity.ensureSeed(c.env),
+      PostEntity.ensureSeed(c.env),
+      VectorIndexEntity.ensureSeed(c.env),
+      AnalyticsEntity.ensureSeed(c.env),
+      ModerationEntity.ensureSeed(c.env),
+    ]);
     await next();
   });
-
   app.post('/api/migrate', async (c) => {
     try {
       await seedDb(c.env);
@@ -29,11 +36,9 @@ export function userRoutes(app: Hono<{Bindings: Env;}>) {
       return bad(c, e.message || "An unknown error occurred during migration.");
     }
   });
-
   app.get('/api/boards', (c) => {
     return ok(c, MOCK_BOARDS);
   });
-
   app.get('/api/threads', async (c) => {
     const db = getDb(c.env);
     if (db) {
@@ -42,9 +47,9 @@ export function userRoutes(app: Hono<{Bindings: Env;}>) {
         orderBy: [desc(schema.threads.updatedTs)],
         limit: 20
       });
-      return ok(c, { items: threads, next: null });
+      const safeThreads = threads.map(t => ({...t, tags: t.tags || []}));
+      return ok(c, { items: safeThreads, next: null });
     }
-
     const page = await ThreadEntity.list(c.env, null, 20);
     return ok(c, page);
   });
@@ -56,10 +61,9 @@ export function userRoutes(app: Hono<{Bindings: Env;}>) {
         where: eq(schema.threads.id, id),
         with: { author: true }
       });
-      if (thread) return ok(c, thread);
+      if (thread) return ok(c, {...thread, tags: thread.tags || []});
       return notFound(c, 'thread not found');
     }
-
     const thread = new ThreadEntity(c.env, id);
     if (!(await thread.exists())) return notFound(c, 'thread not found');
     return ok(c, await thread.getState());
@@ -88,13 +92,12 @@ export function userRoutes(app: Hono<{Bindings: Env;}>) {
     };
     const db = getDb(c.env);
     if (db) {
-      await db.insert(schema.threads).values({ ...threadData, authorId: author.id });
+      const newThread = await insertThread(c.env, { ...threadData, authorId: author.id });
+      return ok(c, newThread);
     }
-
     await ThreadEntity.create(c.env, threadData);
     return ok(c, threadData);
   });
-
   app.get('/api/threads/:threadId/posts', async (c) => {
     const threadId = c.req.param('threadId');
     const db = getDb(c.env);
@@ -106,7 +109,6 @@ export function userRoutes(app: Hono<{Bindings: Env;}>) {
       });
       return ok(c, { items: posts, next: null });
     }
-
     const page = await PostEntity.listByThread(c.env, threadId, null, 50);
     return ok(c, page);
   });
@@ -129,49 +131,46 @@ export function userRoutes(app: Hono<{Bindings: Env;}>) {
     const db = getDb(c.env);
     if (db) {
       await db.insert(schema.posts).values({ ...postData, authorId: author.id });
-      await db.update(schema.threads).
-      set({ replyCount: sql`${schema.threads.replyCount} + 1`, updatedTs: Date.now() }).
-      where(eq(schema.threads.id, threadId));
+      await updateReplyCount(c.env, threadId);
     }
     await PostEntity.createForThread(c.env, postData);
     const thread = new ThreadEntity(c.env, threadId);
     await thread.mutate((s) => ({ ...s, replyCount: s.replyCount + 1, updatedTs: Date.now() }));
     return ok(c, postData);
   });
-
   app.get('/api/users/:id', async (c) => {
     const id = c.req.param('id');
     const user = new UserEntity(c.env, id);
     if (!(await user.exists())) return notFound(c, 'user not found');
     return ok(c, await user.getState());
   });
-
   app.post('/api/ai/summarize', async (c) => {
     await new Promise((res) => setTimeout(res, 800));
-    return ok(c, { summary: "This is a mock AI summary. The discussion covers advanced techniques for bypassing modern security mitigations, focusing on info leaks and side-channels. Key topics include kernel exploitation and C2 infrastructure." });
+    return ok(c, { 
+      summary: "This is a mock AI summary. The discussion covers advanced techniques for bypassing modern security mitigations, focusing on info leaks and side-channels. Key topics include kernel exploitation and C2 infrastructure.",
+      tags: ['kernel', 'exploitation', 'c2'],
+      sentiment: 'neutral'
+    });
   });
   app.get('/api/search', async (c) => {
     const query = c.req.query('q');
     if (!isStr(query)) return bad(c, 'query `q` is required');
-
     const vectorIndex = new VectorIndexEntity(c.env, 'default');
     const mockQueryEmbedding = [Math.random(), Math.random(), Math.random()];
     const vectorResults = await vectorIndex.nearestNeighbors(mockQueryEmbedding, 5);
-    const vectorThreadIds = new Set(vectorResults.map((r) => r.id));
-
     const db = getDb(c.env);
     let lexicalResults: Thread[] = [];
     if (db) {
-      lexicalResults = await db.query.threads.findMany({
+      const results = await db.query.threads.findMany({
         where: ilike(schema.threads.title, `%${query}%`),
         with: { author: true },
         limit: 10
       });
+      lexicalResults = results.map(r => ({...r, tags: r.tags || []}));
     } else {
       const allThreads = (await ThreadEntity.list(c.env, null, 100)).items;
       lexicalResults = allThreads.filter((t) => t.title.toLowerCase().includes(query.toLowerCase()));
     }
-
     const combinedResults = [...lexicalResults];
     const lexicalIds = new Set(lexicalResults.map((t) => t.id));
     const allThreads = (await ThreadEntity.list(c.env, null, 100)).items;
@@ -183,10 +182,26 @@ export function userRoutes(app: Hono<{Bindings: Env;}>) {
     });
     return ok(c, { results: combinedResults });
   });
-
   app.post('/api/analytics/ingest', async (c) => {
     const event = await c.req.json();
     console.log('[ANALYTICS EVENT]', event);
+    await AnalyticsEntity.create(c.env, { id: crypto.randomUUID(), ...event });
     return ok(c, { received: true });
+  });
+  app.get('/api/analytics/summary', async (c) => {
+    const { items } = await AnalyticsEntity.list(c.env, null, 1000);
+    return ok(c, { events: items });
+  });
+  app.post('/api/moderation/flag', async (c) => {
+    const { postId, reason } = await c.req.json<{ postId: string, reason: string }>();
+    if (!isStr(postId) || !isStr(reason)) return bad(c, 'postId and reason are required');
+    const post = new PostEntity(c.env, postId);
+    if (!(await post.exists())) return notFound(c, 'post not found');
+    const flag = await post.flag(reason);
+    return ok(c, flag);
+  });
+  app.get('/api/moderation/queue', async (c) => {
+    const { items } = await ModerationEntity.list(c.env, null, 100);
+    return ok(c, { flags: items });
   });
 }

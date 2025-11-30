@@ -9,6 +9,28 @@ export interface User {
   name: string;
   avatarUrl?: string;
   title?: string;
+  reputation?: number;
+  badges?: string[];
+}
+// Moderation types
+export interface ModerationFlag {
+  id: string;
+  postId: string;
+  reason: string;
+  status: 'pending' | 'resolved';
+}
+// Analytics types
+export interface AnalyticsEvent {
+  id: string;
+  type: 'view' | 'post';
+  threadId?: string;
+  timestamp: number;
+}
+// AI types
+export interface AIResponse {
+  summary: string;
+  tags: string[];
+  sentiment: 'positive' | 'neutral' | 'negative';
 }
 // Board types
 export interface Board {
@@ -23,6 +45,16 @@ export interface Board {
     author: User;
     timestamp: number;
   }
+}
+// Post (reply) types
+export interface Post {
+  id: string;
+  threadId: string;
+  author: User;
+  body: string;
+  createdTs: number;
+  isBestAnswer?: boolean;
+  flag?: ModerationFlag;
 }
 // Thread types
 export interface Thread {
@@ -39,17 +71,11 @@ export interface Thread {
   replyCount: number;
   body?: string; // Included for full thread view
 }
+export interface ThreadWithPosts extends Thread {
+  posts: Post[];
+}
 export interface ThreadWithAuthor extends Thread {
   author: User;
-}
-// Post (reply) types
-export interface Post {
-  id: string;
-  threadId: string;
-  author: User;
-  body: string;
-  createdTs: number;
-  isBestAnswer?: boolean;
 }
 // Vector types
 export interface VectorDoc {
