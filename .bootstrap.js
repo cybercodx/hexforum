@@ -84,7 +84,8 @@ function runSetupCommands() {
     "bun add remark-gfm@^4.0.0",
     "bun add rehype-raw@^7.0.0",
     "bun add shiki@^1.24.0",
-    "bun add @tailwindcss/typography"
+    "bun add @tailwindcss/typography",
+    "bun install @tailwindcss/typography"
 ];
     
     if (commands.length === 0) {
