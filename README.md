@@ -2,7 +2,7 @@
 
 HexForum is a polished, invitation-only technical forum for security researchers, pentesters, red-teamers, and hardcore developers. Built to run on Cloudflare Workers and Durable Objects, it focuses on high-performance edge UX, threaded conversations, community moderation, and assistive AI features like summaries, suggested replies, and content classification. The application launches as a visually stunning, mobile-first single-page application that progressively enhances with server-backed features including thread and post CRUD, user profiles, tags, hybrid search (vector and lexical), AI-powered summaries, analytics, and admin moderation tools.
 
-[cloudflarebutton]
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/cybercodx/hexforum)
 
 ## Features
 
@@ -98,7 +98,7 @@ Deploy to Cloudflare Workers for edge execution. The template is pre-configured 
    ```
    Or use Wrangler directly: `wrangler deploy`. Access at `<worker-subdomain>.workers.dev`.
 
-[cloudflarebutton]
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/cybercodx/hexforum)
 
 ### Post-Deployment
 
